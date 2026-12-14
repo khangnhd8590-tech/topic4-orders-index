@@ -1,0 +1,13 @@
+@baseUrl = http://localhost:5050
+
+### 1. Danh sách đơn — 200, trả 3 đơn mẫu
+GET {{baseUrl}}/api/orders
+
+### 2. Lọc theo khách hàng và ngày — 200, trả đơn số 2
+GET {{baseUrl}}/api/orders?customerId=1&fromDate=2026-12-16&toDateExclusive=2026-12-17
+
+### 3. Khách không có đơn — 200, trả []
+GET {{baseUrl}}/api/orders?customerId=99999
+
+### 4. Ngày kết thúc trước ngày bắt đầu — 400
+GET {{baseUrl}}/api/orders?fromDate=2026-12-17&toDateExclusive=2026-12-16
