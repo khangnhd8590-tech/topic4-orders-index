@@ -1,10 +1,12 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
+using Npgsql;
+using NpgsqlTypes;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("OrdersDb")
     ?? throw new InvalidOperationException("Missing OrdersDb connection string.");
+
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 
 var app = builder.Build();
 
@@ -14,6 +16,7 @@ app.MapGet("/api/orders", async Task<IResult> (
     int? customerId,
     DateOnly? fromDate,
     DateOnly? toDateExclusive,
+    NpgsqlDataSource dataSource,
     CancellationToken cancellationToken) =>
 {
     if (customerId is <= 0)
@@ -30,27 +33,26 @@ app.MapGet("/api/orders", async Task<IResult> (
 
     var filters = new List<string>();
 
-    await using var connection = new SqlConnection(connectionString);
-    await using var command = connection.CreateCommand();
+    await using var command = dataSource.CreateCommand();
 
     if (customerId.HasValue)
     {
-        filters.Add("CustomerID = @CustomerID");
-        command.Parameters.Add("@CustomerID", SqlDbType.Int)
+        filters.Add("customer_id = @customerId");
+        command.Parameters.Add("customerId", NpgsqlDbType.Integer)
             .Value = customerId.Value;
     }
 
     if (fromDate.HasValue)
     {
-        filters.Add("CreatedAt >= @FromDate");
-        command.Parameters.Add("@FromDate", SqlDbType.DateTime2)
+        filters.Add("created_at >= @fromDate");
+        command.Parameters.Add("fromDate", NpgsqlDbType.Timestamp)
             .Value = fromDate.Value.ToDateTime(TimeOnly.MinValue);
     }
 
     if (toDateExclusive.HasValue)
     {
-        filters.Add("CreatedAt < @ToDateExclusive");
-        command.Parameters.Add("@ToDateExclusive", SqlDbType.DateTime2)
+        filters.Add("created_at < @toDateExclusive");
+        command.Parameters.Add("toDateExclusive", NpgsqlDbType.Timestamp)
             .Value = toDateExclusive.Value.ToDateTime(TimeOnly.MinValue);
     }
 
@@ -59,13 +61,13 @@ app.MapGet("/api/orders", async Task<IResult> (
         : $"WHERE {string.Join(" AND ", filters)}";
 
     command.CommandText = $"""
-        SELECT TOP (50) OrderID, CustomerID, CreatedAt, Status, TotalAmount
-        FROM dbo.Orders
+        SELECT order_id, customer_id, created_at, status, total_amount
+        FROM public.orders
         {whereClause}
-        ORDER BY CreatedAt DESC, OrderID DESC;
+        ORDER BY created_at DESC, order_id DESC
+        LIMIT 50;
         """;
 
-    await connection.OpenAsync(cancellationToken);
     await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
     var orders = new List<OrderListItem>();
