@@ -1,0 +1,241 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders Management System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="brand">
+            <h2>OrderFlow</h2>
+            <span>Management System</span>
+        </div>
+
+        <nav>
+            <a href="#orders" class="nav-link active">Orders Management</a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <p>Database Management Project</p>
+            <span>PostgreSQL</span>
+        </div>
+    </aside>
+
+    <main class="main-content" id="orders">
+
+        <header class="page-header">
+            <div>
+                <h1>Orders Management</h1>
+                <p>Manage, search and update customer orders.</p>
+            </div>
+
+            <button id="createOrderBtn" class="btn btn-primary">
+                + Create Order
+            </button>
+        </header>
+
+        <section class="stats-grid">
+
+            <div class="stat-card">
+                <p>Displayed Orders</p>
+                <h2 id="totalOrders">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Pending Orders</p>
+                <h2 id="pendingOrders">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Confirmed Orders</p>
+                <h2 id="confirmedOrders">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Displayed Order Value</p>
+                <h2 id="totalRevenue">0</h2>
+            </div>
+
+        </section>
+
+        <section class="panel">
+
+            <h2>Filter Orders</h2>
+
+            <form id="filterForm" class="filter-grid">
+
+                <div class="form-group">
+                    <label for="customerId">Customer ID</label>
+                    <input type="number" id="customerId"
+                           min="1" placeholder="Enter customer ID">
+                </div>
+
+                <div class="form-group">
+                    <label for="fromDate">From Date</label>
+                    <input type="date" id="fromDate">
+                </div>
+
+                <div class="form-group">
+                    <label for="toDate">To Date</label>
+                    <input type="date" id="toDate">
+                </div>
+
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary">
+                        Search
+                    </button>
+
+                    <button type="reset" class="btn btn-secondary">
+                        Reset
+                    </button>
+                </div>
+
+            </form>
+
+        </section>
+
+        <section class="panel">
+
+            <div class="table-header">
+                <h2>Order List</h2>
+                <span id="resultCount">0 orders</span>
+            </div>
+
+            <div class="table-wrapper">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer ID</th>
+                            <th>Created At</th>
+                            <th>Status</th>
+                            <th>Total Amount</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="orderTableBody">
+                        <tr>
+                            <td colspan="6" class="empty-state">
+                                No orders available.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+            </div>
+
+        </section>
+
+        <footer class="page-footer">
+            Orders Management System | Database Management Project
+        </footer>
+
+    </main>
+
+    <dialog id="orderModal">
+
+        <div class="modal-header">
+            <h2>Create New Order</h2>
+            <button type="button" id="closeModalBtn"
+                    class="close-btn" aria-label="Close">&times;</button>
+        </div>
+
+        <form id="createOrderForm">
+
+            <div class="form-group">
+                <label for="newCustomerId">Customer ID</label>
+                <input type="number" id="newCustomerId"
+                       min="1" required>
+            </div>
+
+            <div class="form-group">
+                <label for="newTotalAmount">Total Amount</label>
+                <input type="number" id="newTotalAmount"
+                       min="0" step="0.01" required>
+            </div>
+
+            <div class="form-group">
+                <label for="newStatus">Status</label>
+                <select id="newStatus" required>
+                    <option value="Pending">Pending</option>
+                    <option value="Confirmed">Confirmed</option>
+                </select>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" id="cancelOrderBtn"
+                        class="btn btn-secondary">
+                    Cancel
+                </button>
+
+                <button type="submit" class="btn btn-primary">
+                    Create Order
+                </button>
+            </div>
+
+        </form>
+
+    </dialog>
+
+<dialog id="statusModal">
+
+    <div class="modal-header">
+        <h2>Update Order Status</h2>
+
+        <button type="button" id="closeStatusBtn"
+                class="close-btn" aria-label="Close">
+            &times;
+        </button>
+    </div>
+
+    <form id="updateStatusForm">
+
+        <input type="hidden" id="updateOrderId">
+
+        <div class="form-group">
+            <label>Order ID</label>
+            <input type="text" id="displayOrderId" readonly>
+        </div>
+
+        <div class="form-group">
+            <label>Current Status</label>
+            <input type="text" id="currentStatus" readonly>
+        </div>
+
+        <div class="form-group">
+            <label for="updatedStatus">New Status</label>
+
+            <select id="updatedStatus" required>
+                <option value="Confirmed">Confirmed</option>
+            </select>
+        </div>
+
+        <div class="modal-actions">
+
+            <button type="button" id="cancelStatusBtn"
+                    class="btn btn-secondary">
+                Cancel
+            </button>
+
+            <button type="submit" class="btn btn-primary">
+                Save Changes
+            </button>
+
+        </div>
+
+    </form>
+
+</dialog>
+
+    <script src="js/mock-data.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/orders.js"></script>
+
+</body>
+</html>
