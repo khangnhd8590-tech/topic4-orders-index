@@ -1,10 +1,22 @@
-@baseUrl = http://localhost:5050
+@baseUrl = http://localhost:5085
 
-### 1. Danh sách đơn — 200, trả 3 đơn mẫu
+### Danh sách sản phẩm — 200, trả 8 sản phẩm từ seed 20 đơn
+GET {{baseUrl}}/api/products
+
+### 1. Trang mặc định — 200, trả 20 đơn mẫu
 GET {{baseUrl}}/api/orders
 
-### 2. Lọc theo khách hàng và ngày — 200, trả đơn số 2
-GET {{baseUrl}}/api/orders?customerId=1&fromDate=2026-12-16&toDateExclusive=2026-12-17
+### 1a. Trang 1 — 200, giống trang mặc định
+GET {{baseUrl}}/api/orders?page=1
+
+### 1b. Trang 2 — 200, trả [] với seed đúng 20 đơn
+GET {{baseUrl}}/api/orders?page=2
+
+### 1c. Trang không hợp lệ — 400
+GET {{baseUrl}}/api/orders?page=0
+
+### 2. Lọc khách số 2 trong tháng 12 theo giờ Việt Nam — 200, trả đơn 17, 12, 7, 2
+GET {{baseUrl}}/api/orders?customerId=2&fromDate=2026-12-01&toDateExclusive=2027-01-01&page=1
 
 ### 3. Khách không có đơn — 200, trả []
 GET {{baseUrl}}/api/orders?customerId=99999
