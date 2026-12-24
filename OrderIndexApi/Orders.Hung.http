@@ -1,0 +1,43 @@
+@baseUrl = http://localhost:5085
+### 1. Xem giá sản phẩm 1 và 3
+GET {{baseUrl}}/api/products
+
+### 2. Tạo đúng một đơn hai sản phẩm. Mong đợi 201, Pending, 2688000
+# @name createOrder
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "items": [
+    { "productId": 1, "quantity": 2 },
+    { "productId": 3, "quantity": 1 }
+  ]
+}
+
+### 3. Xác nhận bằng orderId từ bước 2. Mong đợi 200, Confirmed
+PATCH {{baseUrl}}/api/orders/{{createOrder.response.body.$.orderId}}/status
+Content-Type: application/json
+
+{ "status": "Confirmed" }
+
+### 4. Bỏ qua Shipping. Mong đợi 409, vẫn Confirmed
+PATCH {{baseUrl}}/api/orders/{{createOrder.response.body.$.orderId}}/status
+Content-Type: application/json
+
+{ "status": "Completed" }
+
+### 5. Dòng thứ hai sai số lượng. Mong đợi 400
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{"customerId":1,"items":[{"productId":1,"quantity":2},{"productId":3,"quantity":0}]}
+
+### 6. Dòng thứ hai sai mã. Mong đợi 400
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{"customerId":1,"items":[{"productId":1,"quantity":2},{"productId":99999,"quantity":1}]}
+
+### 7. Đối chiếu đơn mới theo khách hàng
+GET {{baseUrl}}/api/orders?customerId=1
