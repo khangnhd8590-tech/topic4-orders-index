@@ -2,13 +2,15 @@
 
 const $ = id => document.getElementById(id);
 const money = value => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(Number(value));
-const dateText = value => new Date(value).toLocaleString("en-GB");
+const dateText = value => new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Ho_Chi_Minh" });
 let page = 1;
 let pageSize = 20;
 let filters = {};
 let products = [];
 let cart = new Map();
 let requestId = 0;
+let catalogReady = false;
+let creating = false;
 
 function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -66,6 +68,7 @@ async function loadOrders() {
             return loadOrders();
         }
         renderOrders(result);
+        return true;
     } catch (error) {
         if (id !== requestId) return;
         $("orderTableBody").replaceChildren();
@@ -74,6 +77,7 @@ async function loadOrders() {
         $("pageInfo").textContent = "";
         for (const id of ["totalOrders", "pendingOrders", "completedOrders", "pageValue"]) $(id).textContent = "—";
         notice(error.message, true);
+        return false;
     }
 }
 
@@ -93,22 +97,22 @@ function renderOrders(result) {
         cell(row, money(order.totalAmount));
         const actions = element("div", undefined, "actions");
         actions.append(
-            button("Details", () => showDetails(order.orderId)),
+            button("Summary", () => showDetails(order)),
             button("Update", () => openStatus(order), !(statusTransitions[order.status] || []).length)
         );
         cell(row, actions);
     }
-    $("totalOrders").textContent = result.totalCount === null ? "Unknown" : result.totalCount.toLocaleString();
+    $("totalOrders").textContent = result.totalCount.toLocaleString();
     $("pendingOrders").textContent = list.filter(o => o.status === "Pending").length;
     $("completedOrders").textContent = list.filter(o => o.status === "Completed").length;
     $("pageValue").textContent = money(list.reduce((sum, o) => sum + Number(o.totalAmount), 0));
-    $("resultCount").textContent = result.limited ? "Limited API results" : result.totalCount.toLocaleString() + " matching orders";
+    $("resultCount").textContent = result.totalCount.toLocaleString() + " loaded matching orders" +
+        (result.potentiallyLimited ? " (50-row API limit reached)" : "");
     const start = list.length ? (page - 1) * pageSize + 1 : 0;
     const end = list.length ? start + list.length - 1 : 0;
-    $("pageInfo").textContent = result.limited ? "Showing " + list.length + " orders; pagination unavailable" :
-        "Showing " + start + "–" + end + " of " + result.totalCount.toLocaleString();
-    $("prevPage").disabled = result.limited || page <= 1;
-    $("nextPage").disabled = result.limited || page * pageSize >= result.totalCount;
+    $("pageInfo").textContent = "Showing " + start + "–" + end + " of " + result.totalCount.toLocaleString() + " loaded";
+    $("prevPage").disabled = page <= 1;
+    $("nextPage").disabled = page * pageSize >= result.totalCount;
 }
 
 function nextDate(value) {
@@ -149,8 +153,8 @@ async function showView(view) {
         else link.removeAttribute("aria-current");
     });
     notice("");
-    if (view === "create") await loadCatalog();
-    else await loadOrders();
+    if (view === "create") return loadCatalog();
+    return loadOrders();
 }
 
 function navigate(view) {
@@ -159,16 +163,11 @@ function navigate(view) {
 }
 
 async function loadCatalog() {
+    catalogReady = false;
     $("submitOrder").disabled = true;
     try {
-        const [productList, customerList] = await Promise.all([orderApi.getProducts(), orderApi.getCustomers()]);
-        if (!Array.isArray(productList) || !Array.isArray(customerList)) throw new Error("Unexpected catalog API response.");
-        products = productList;
-        const customerSelect = $("newCustomerId");
-        const current = customerSelect.value;
-        customerSelect.replaceChildren(new Option("Select customer", ""));
-        for (const c of customerList) customerSelect.add(new Option("#" + c.customerId + " — " + c.fullName, c.customerId));
-        customerSelect.value = current;
+        products = await orderApi.getProducts();
+        catalogReady = true;
         const categorySelect = $("productCategory");
         const category = categorySelect.value;
         categorySelect.replaceChildren(new Option("All categories", ""));
@@ -183,6 +182,8 @@ async function loadCatalog() {
         renderCart();
     } catch (error) {
         products = [];
+        catalogReady = false;
+        renderCart();
         $("productGrid").replaceChildren();
         emptyRow($("productGrid"), 4, "Unable to load products.");
         $("submitOrder").disabled = true;
@@ -206,12 +207,13 @@ function renderProducts() {
         cell(row, money(p.unitPrice));
         cell(row, p.stockQty);
         cell(row, button("+ Add", () => {
+            if (creating) return;
             const quantity = (cart.get(p.productId) || 0) + 1;
             if (quantity > p.stockQty) return notice("Not enough stock.", true);
             cart.set(p.productId, quantity);
             renderCart();
             renderProducts();
-        }, (cart.get(p.productId) || 0) >= p.stockQty));
+        }, creating || (cart.get(p.productId) || 0) >= p.stockQty));
     }
 }
 
@@ -228,6 +230,7 @@ function renderCart() {
         info.append(element("small", money(p.unitPrice * quantity)));
         const input = element("input");
         Object.assign(input, { type: "number", min: 1, max: p.stockQty, step: 1, value: quantity });
+        input.disabled = creating;
         input.setAttribute("aria-label", "Quantity for " + p.productName);
         input.addEventListener("change", () => {
             const value = Number(input.value);
@@ -240,78 +243,76 @@ function renderCart() {
             renderProducts();
         });
         const remove = button("Remove", () => {
+            if (creating) return;
             cart.delete(productId);
             renderCart();
             renderProducts();
-        });
+        }, creating);
         row.append(info, input, remove);
         container.append(row);
         total += p.unitPrice * quantity;
     }
     $("cartTotal").textContent = money(total);
-    $("submitOrder").disabled = !cart.size;
+    $("submitOrder").disabled = !catalogReady || !cart.size || creating;
 }
 
 async function createOrder(event) {
     event.preventDefault();
-    if (!cart.size) return notice("Add at least one product.", true);
-    const submit = $("submitOrder");
-    submit.disabled = true;
+    if (creating) return;
+    if (!catalogReady || !cart.size) return notice("Add at least one product.", true);
+    const customerId = Number($("newCustomerId").value);
+    if (!Number.isInteger(customerId) || customerId < 1 || customerId > 2147483647) {
+        return notice("Enter a valid customer ID.", true);
+    }
+    creating = true;
+    $("newCustomerId").disabled = true;
+    renderCart();
+    renderProducts();
     try {
-        // Server must get current prices and compute total; do not send client total.
         const data = {
-            customerId: Number($("newCustomerId").value),
-            shippingAddress: $("shippingAddress").value.trim(),
-            note: $("note").value.trim(),
+            customerId,
             items: Array.from(cart, ([productId, quantity]) => ({ productId, quantity }))
         };
-        await orderApi.createOrder(data);
+        const order = await orderApi.createOrder(data);
         cart.clear();
         $("createOrderForm").reset();
         $("filterForm").reset();
-        await showView("orders");
+        filters = {};
+        page = 1;
         history.replaceState(null, "", "#orders");
-        notice("Order created successfully.");
+        const loaded = await showView("orders");
+        notice("Order #" + order.orderId + " created. Total: " + money(order.totalAmount) +
+            (loaded ? "" : ". Order saved, but the list could not refresh."), !loaded);
     } catch (error) {
         notice(error.message, true);
     } finally {
-        submit.disabled = !cart.size;
+        creating = false;
+        $("newCustomerId").disabled = false;
+        renderCart();
+        renderProducts();
     }
 }
 
-// Details and order status
-async function showDetails(orderId) {
-    try {
-        const order = await orderApi.getOrder(orderId);
-        const content = $("detailContent");
-        content.replaceChildren();
-        const meta = element("div", undefined, "detail-meta");
-        for (const [label, value] of [
-            ["Order ID", "#" + order.orderId],
-            ["Customer", order.customerName || "Customer " + order.customerId],
-            ["Created at", dateText(order.createdAt)], ["Status", order.status],
-            ["Shipping address", order.shippingAddress || "—"], ["Note", order.note || "—"]
-        ]) {
-            const item = element("div");
-            item.append(element("small", label), element("span", value));
-            meta.append(item);
-        }
-        const table = element("table");
-        const head = table.createTHead().insertRow();
-        for (const label of ["Product", "Quantity", "Unit price", "Amount"]) head.append(element("th", label));
-        const body = table.createTBody();
-        for (const item of order.items || []) {
-            const row = body.insertRow();
-            for (const value of [item.productName || "#" + item.productId, item.quantity, money(item.unitPrice), money(item.lineTotal ?? item.quantity * item.unitPrice)]) cell(row, value);
-        }
-        if (!body.rows.length) emptyRow(body, 4, "No item details returned.");
-        const wrap = element("div", undefined, "table-wrap");
-        wrap.append(table);
-        const total = element("p", "Total: " + money(order.totalAmount), "summary-total");
-        total.style.marginTop = "14px";
-        content.append(meta, wrap, total);
-        $("detailModal").showModal();
-    } catch (error) { notice(error.message, true); }
+// This is a summary from GET /api/orders, not a line-item detail endpoint.
+function showDetails(order) {
+    const content = $("detailContent");
+    content.replaceChildren();
+    const meta = element("div", undefined, "detail-meta");
+    for (const [label, value] of [
+        ["Order ID", "#" + order.orderId],
+        ["Customer ID", order.customerId],
+        ["Created at (Vietnam)", dateText(order.createdAt)],
+        ["Status", order.status]
+    ]) {
+        const item = element("div");
+        item.append(element("small", label), element("span", value));
+        meta.append(item);
+    }
+    const total = element("p", "Total: " + money(order.totalAmount), "summary-total");
+    const hint = element("p", "Line items are not available from the current order list API.", "muted");
+    hint.style.marginTop = "12px";
+    content.append(meta, total, hint);
+    $("detailModal").showModal();
 }
 
 function openStatus(order) {
@@ -330,8 +331,8 @@ async function updateStatus(event) {
     try {
         await orderApi.updateOrderStatus(Number($("updateOrderId").value), $("updatedStatus").value);
         $("statusModal").close();
-        await loadOrders();
-        notice("Order status updated.");
+        const loaded = await loadOrders();
+        notice(loaded ? "Order status updated." : "Status saved, but the list could not refresh.", !loaded);
     } catch (error) {
         $("statusModal").close();
         notice(error.message, true);
@@ -339,7 +340,7 @@ async function updateStatus(event) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    $("modeLabel").textContent = USE_MOCK_DATA ? "Mock data · development" : "PostgreSQL API";
+    $("modeLabel").textContent = "PostgreSQL API";
     document.querySelectorAll(".nav-link").forEach(link => link.addEventListener("click", () => navigate(link.dataset.view)));
     document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => $(btn.dataset.close).close()));
     $("newOrderBtn").addEventListener("click", () => navigate("create"));

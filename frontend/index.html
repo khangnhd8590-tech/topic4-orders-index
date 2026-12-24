@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TechGear | Order Management</title>
   <link rel="stylesheet" href="css/style.css">
-  <script defer src="js/mock-data.js"></script>
   <script defer src="js/api.js"></script>
   <script defer src="js/orders.js"></script>
 </head>
@@ -16,7 +15,7 @@
       <button class="nav-link active" data-view="orders">Manage orders</button>
       <button class="nav-link" data-view="create">Create order</button>
     </nav>
-    <div class="sidebar-footer"><span class="mode-dot"></span><span id="modeLabel">Mock data</span></div>
+    <div class="sidebar-footer"><span class="mode-dot"></span><span id="modeLabel">PostgreSQL API</span></div>
   </aside>
   <main class="main">
     <div id="notice" role="status" aria-live="polite" hidden></div>
@@ -26,7 +25,7 @@
         <button class="btn primary" id="newOrderBtn">+ Create order</button>
       </header>
       <div class="stats">
-        <article><span>Matching orders</span><strong id="totalOrders">—</strong></article>
+        <article><span>Loaded matching orders</span><strong id="totalOrders">—</strong></article>
         <article><span>Pending on this page</span><strong id="pendingOrders">—</strong></article>
         <article><span>Completed on this page</span><strong id="completedOrders">—</strong></article>
         <article><span>Order value on this page</span><strong id="pageValue">—</strong></article>
@@ -34,19 +33,20 @@
       <section class="panel">
         <h2>Filter orders</h2>
         <form id="filterForm" class="filters">
-          <label>Customer ID<input id="customerId" type="number" min="1" step="1" placeholder="e.g. 101"></label>
+          <label>Customer ID<input id="customerId" type="number" min="1" step="1" placeholder="e.g. 2"></label>
           <label>From date<input id="fromDate" type="date"></label>
           <label>To date<input id="toDate" type="date"></label>
-          <label>Status<select id="filterStatus"><option value="">All statuses</option><option>Pending</option><option>Confirmed</option><option>Shipping</option><option>Completed</option><option>Cancelled</option></select></label>
+          <label>Status (loaded orders)<select id="filterStatus"><option value="">All statuses</option><option>Pending</option><option>Confirmed</option><option>Shipping</option><option>Completed</option><option>Cancelled</option></select></label>
           <div class="actions"><button class="btn primary" type="submit">Search</button><button class="btn secondary" type="reset">Reset</button></div>
         </form>
+        <p class="muted" style="margin-top:12px">Customer and date filters search PostgreSQL. Status and pages apply to up to 50 returned orders.</p>
       </section>
       <section class="panel list-panel">
         <div class="section-head"><h2>Order list</h2><span id="resultCount" class="muted">Loading…</span></div>
         <div class="table-wrap">
           <table><thead><tr><th>Order ID</th><th>Customer</th><th>Created at</th><th>Status</th><th>Total amount</th><th>Actions</th></tr></thead><tbody id="orderTableBody"></tbody></table>
         </div>
-        <div class="pagination"><label>Rows <select id="pageSize"><option>20</option><option>50</option></select></label><span id="pageInfo"></span><div class="actions"><button class="btn secondary" id="prevPage">Previous</button><button class="btn secondary" id="nextPage">Next</button></div></div>
+        <div class="pagination"><label>Rows <select id="pageSize"><option>20</option></select></label><span id="pageInfo"></span><div class="actions"><button class="btn secondary" id="prevPage">Previous</button><button class="btn secondary" id="nextPage">Next</button></div></div>
       </section>
     </section>
     <section id="createView" hidden>
@@ -63,19 +63,18 @@
         <section class="panel order-summary">
           <h2>Order summary</h2>
           <form id="createOrderForm">
-            <label>Customer<select id="newCustomerId" required><option value="">Select customer</option></select></label>
-            <label>Shipping address<input id="shippingAddress" maxlength="255" placeholder="Address (optional)"></label>
-            <label>Note<textarea id="note" maxlength="500" rows="2" placeholder="Optional instructions"></textarea></label>
+            <label>Customer ID<input id="newCustomerId" type="number" min="1" max="2147483647" step="1" required placeholder="e.g. 1"></label>
+            <p class="muted">Enter an existing customer ID (1–5 in the sample database).</p>
             <div class="summary-items" id="cartItems"></div>
             <div class="summary-total"><span>Estimated total</span><strong id="cartTotal">0 ₫</strong></div>
-            <button class="btn primary full" id="submitOrder" type="submit">Create order</button>
+            <button class="btn primary full" id="submitOrder" type="submit" disabled>Create order</button>
           </form>
         </section>
       </div>
     </section>
   </main>
   <dialog id="detailModal">
-    <div class="section-head"><h2>Order details</h2><button class="close" type="button" data-close="detailModal" aria-label="Close">×</button></div>
+    <div class="section-head"><h2>Order summary</h2><button class="close" type="button" data-close="detailModal" aria-label="Close">×</button></div>
     <div id="detailContent"></div>
     <button class="btn secondary full" data-close="detailModal">Close</button>
   </dialog>
