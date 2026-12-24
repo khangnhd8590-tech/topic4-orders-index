@@ -1,158 +1,95 @@
+"use strict";
 
-// API Configuration
-const USE_MOCK_DATA = true;
 const API_BASE_URL = "http://localhost:5085";
 
-// Order API Service
+// Same transitions as OrderWrites.cs.
+const statusTransitions = {
+    Pending: ["Confirmed", "Cancelled"],
+    Confirmed: ["Shipping", "Cancelled"],
+    Shipping: ["Completed"],
+    Completed: [],
+    Cancelled: []
+};
+
+async function request(path, options = {}) {
+    let response;
+    try {
+        response = await fetch(API_BASE_URL + path, {
+            ...options,
+            cache: "no-store",
+            headers: {
+                ...(options.body ? { "Content-Type": "application/json" } : {}),
+                ...options.headers
+            }
+        });
+    } catch {
+        throw new Error("Cannot connect to the API. Check port 5085, Development mode and Live Server port 5500.");
+    }
+
+    if (!response.ok) {
+        let message = "Request failed (HTTP " + response.status + ").";
+        try {
+            const body = await response.json();
+            message = body.message || body.title || message;
+        } catch {}
+        throw new Error(message);
+    }
+
+    return response.status === 204 ? null : response.json();
+}
+
 const orderApi = {
-    async getOrders(filters = {}) {
+    async getProducts() {
+        const products = await request("/api/products");
+        if (!Array.isArray(products)) throw new Error("Unexpected product response.");
+        return products;
+    },
 
-        const {
-            customerId,
-            fromDate,
-            toDateExclusive
-        } = filters;
-
-        // Mock Data Mode
-        if (USE_MOCK_DATA) {
-            let result = mockOrders.map(order => ({ ...order }));
-
-            if (customerId) {
-                result = result.filter(order =>
-                    order.customerId === Number(customerId)
-                );
-            }
-
-            if (fromDate) {
-                result = result.filter(order =>
-                    order.createdAt.slice(0, 10) >= fromDate
-                );
-            }
-
-            if (toDateExclusive) {
-                result = result.filter(order =>
-                    order.createdAt.slice(0, 10) < toDateExclusive
-                );
-            }
-
-            return result.sort((a, b) =>
-                b.createdAt.localeCompare(a.createdAt)
-                || b.orderId - a.orderId
-            ).slice(0, 50);
-        }
-
-        // Real API Mode
+    async getOrders(filters = {}, page = 1, pageSize = 20) {
         const params = new URLSearchParams();
-
-        if (customerId) {
-            params.set("customerId", customerId);
+        // Only send filters supported by the current GET endpoint.
+        for (const key of ["customerId", "fromDate", "toDateExclusive"]) {
+            if (filters[key]) params.set(key, filters[key]);
         }
+        const query = params.toString();
+        const data = await request("/api/orders" + (query ? "?" + query : ""));
 
-        if (fromDate) {
-            params.set("fromDate", fromDate);
-        }
+        if (!Array.isArray(data)) throw new Error("Unexpected order response.");
 
-        if (toDateExclusive) {
-            params.set("toDateExclusive", toDateExclusive);
-        }
-
-        const response = await fetch(
-            `${API_BASE_URL}/api/orders?${params.toString()}`
-        );
-
-        if (!response.ok) {
-            throw new Error("Failed to load orders.");
-        }
-
-       
-        return await response.json();
+        // Backend currently returns at most 50 rows. Paginate only these rows.
+        // Status filtering is local and does not search all historical orders.
+        const result = filters.status
+            ? data.filter(order => order.status === filters.status)
+            : data;
+        return {
+            items: result.slice((page - 1) * pageSize, page * pageSize),
+            totalCount: result.length,
+            fetchedCount: data.length,
+            potentiallyLimited: data.length >= 50,
+            page,
+            pageSize
+        };
     },
 
-    // Create a new order
-    async createOrder(orderData) {
-
-        if (USE_MOCK_DATA) {
-            const newId = Math.max(
-                0,
-                ...mockOrders.map(order => order.orderId)
-            ) + 1;
-
-            const now = new Date();
-
-            const localDate = new Date(
-                now.getTime() - now.getTimezoneOffset() * 60000
-            ).toISOString().slice(0, 19);
-
-            const newOrder = {
-                orderId: newId,
-                customerId: Number(orderData.customerId),
-                createdAt: localDate,
-                status: orderData.status,
-                totalAmount: Number(orderData.totalAmount)
-            };
-
-            mockOrders.push(newOrder);
-
-            return { ...newOrder };
-        }
-
-        const response = await fetch(
-            `${API_BASE_URL}/api/orders`,
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(orderData)
-            }
-        );
-
-        if (!response.ok) {
-            throw new Error("Failed to create order.");
-        }
-
-       
-        return response;
+    async createOrder(data) {
+        // The backend calculates the total from current PostgreSQL prices.
+        const payload = {
+            customerId: Number(data.customerId),
+            items: data.items.map(item => ({
+                productId: Number(item.productId),
+                quantity: Number(item.quantity)
+            }))
+        };
+        return request("/api/orders", {
+            method: "POST",
+            body: JSON.stringify(payload)
+        });
     },
 
-    // Update order status
     async updateOrderStatus(orderId, status) {
-
-        if (USE_MOCK_DATA) {
-
-            const order = mockOrders.find(
-                item => item.orderId === Number(orderId)
-            );
-
-            if (!order) {
-                throw new Error("Order not found.");
-            }
-
-            if (order.status !== "Pending" ||
-                status !== "Confirmed") {
-                throw new Error("Invalid status transition.");
-            }
-
-            order.status = status;
-
-            return { ...order };
-        }
-
-        const response = await fetch(
-            `${API_BASE_URL}/api/orders/${orderId}/status`,
-            {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ status })
-            }
-        );
-
-        if (!response.ok) {
-            throw new Error("Failed to update order status.");
-        }
-
-        return response;
+        return request("/api/orders/" + orderId + "/status", {
+            method: "PATCH",
+            body: JSON.stringify({ status })
+        });
     }
 };
