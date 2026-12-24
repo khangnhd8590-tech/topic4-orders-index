@@ -79,3 +79,8 @@ CREATE TABLE IF NOT EXISTS order_items (
     line_total NUMERIC(14, 2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
     CONSTRAINT uq_order_items_order_product UNIQUE (order_id, product_id)
 );
+
+-- The original 01_schema.sql can leave an existing order_items table
+-- without the unique key required by the 20-order seed.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_order_items_order_product
+    ON public.order_items (order_id, product_id);
