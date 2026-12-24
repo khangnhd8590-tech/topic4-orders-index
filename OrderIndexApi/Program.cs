@@ -49,11 +49,15 @@ app.MapGet("/api/orders", async Task<IResult> (
     int? customerId,
     DateOnly? fromDate,
     DateOnly? toDateExclusive,
+    int? page,
     NpgsqlDataSource dataSource,
     CancellationToken cancellationToken) =>
 {
     if (customerId is <= 0)
         return Results.BadRequest(new { message = "customerId must be positive." });
+
+    if (page is <= 0)
+        return Results.BadRequest(new { message = "page must be a positive integer." });
 
     if (fromDate == DateOnly.MinValue || toDateExclusive == DateOnly.MinValue)
         return Results.BadRequest(new { message = "The date is outside the supported range." });
@@ -67,9 +71,13 @@ app.MapGet("/api/orders", async Task<IResult> (
         });
     }
 
+    const int pageSize = 20;
+    var offset = ((long)(page ?? 1) - 1) * pageSize;
     var filters = new List<string>();
 
     await using var command = dataSource.CreateCommand();
+    command.Parameters.Add("pageSize", NpgsqlDbType.Integer).Value = pageSize;
+    command.Parameters.Add("offset", NpgsqlDbType.Bigint).Value = offset;
 
     if (customerId.HasValue)
     {
@@ -101,7 +109,7 @@ app.MapGet("/api/orders", async Task<IResult> (
         FROM public.orders
         {whereClause}
         ORDER BY created_at DESC, order_id DESC
-        LIMIT 50;
+        LIMIT @pageSize OFFSET @offset;
         """;
 
     await using var reader = await command.ExecuteReaderAsync(cancellationToken);
