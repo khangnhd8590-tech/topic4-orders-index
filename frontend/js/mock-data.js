@@ -1,45 +1,32 @@
+// Development data follows the PostgreSQL schema (camelCase JSON).
+// Small sample only: the real 100,000 records belong to PostgreSQL.
+const mockCustomers = Array.from({ length: 12 }, (_, i) => ({
+    customerId: i === 11 ? 101 : i + 1,
+    fullName: "Customer " + (i === 11 ? 101 : i + 1),
+    city: "Ho Chi Minh City"
+}));
 
-const mockOrders = [
-    {
-        orderId: 1,
-        customerId: 1,
-        createdAt: "2026-12-15T09:00:00",
-        status: "Pending",
-        totalAmount: 250000
-    },
-    {
-        orderId: 2,
-        customerId: 1,
-        createdAt: "2026-12-16T13:30:00",
-        status: "Confirmed",
-        totalAmount: 480000
-    },
-    {
-        orderId: 3,
-        customerId: 2,
-        createdAt: "2026-12-16T10:00:00",
-        status: "Pending",
-        totalAmount: 150000
-    },
-    {
-        orderId: 4,
-        customerId: 3,
-        createdAt: "2026-12-17T08:15:00",
-        status: "Confirmed",
-        totalAmount: 750000
-    },
-    {
-        orderId: 5,
-        customerId: 2,
-        createdAt: "2026-12-17T10:45:00",
-        status: "Pending",
-        totalAmount: 320000
-    },
-    {
-        orderId: 6,
-        customerId: 4,
-        createdAt: "2026-12-17T14:20:00",
-        status: "Confirmed",
-        totalAmount: 1200000
-    }
-];
+const categories = ["Laptop", "Smartphone", "Keyboard", "Headset", "Monitor"];
+const mockProducts = Array.from({ length: 20 }, (_, i) => ({
+    productId: i + 1,
+    productName: categories[i % 5] + " Model " + (i + 1),
+    category: categories[i % 5],
+    unitPrice: 100000 + (((i + 1) * 73) % 200) * 50000,
+    stockQty: 50 + (((i + 1) * 19) % 500)
+}));
+
+const statuses = ["Pending", "Confirmed", "Shipping", "Completed", "Cancelled"];
+const mockOrders = Array.from({ length: 65 }, (_, i) => {
+    const customer = mockCustomers[i % mockCustomers.length];
+    const items = [mockProducts[i % 20], mockProducts[(i + 3) % 20]].map((p, j) => ({
+        productId: p.productId, productName: p.productName,
+        quantity: j + 1, unitPrice: p.unitPrice, lineTotal: (j + 1) * p.unitPrice
+    }));
+    return {
+        orderId: i + 1, customerId: customer.customerId, customerName: customer.fullName,
+        createdAt: new Date(Date.UTC(2026, 11, 1 + i % 23, 9 + i % 8)).toISOString().slice(0, 19),
+        status: statuses[i % statuses.length],
+        totalAmount: items.reduce((sum, item) => sum + item.lineTotal, 0),
+        shippingAddress: "Ho Chi Minh City", note: "", items
+    };
+});
