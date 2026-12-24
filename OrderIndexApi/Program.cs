@@ -8,7 +8,15 @@ var connectionString = builder.Configuration.GetConnectionString("OrdersDb")
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 
+builder.Services.AddCors(options => options.AddPolicy("LocalFrontend", policy => policy
+    .WithOrigins("http://localhost:5500", "http://127.0.0.1:5500")
+    .WithMethods("GET", "POST", "PATCH")
+    .WithHeaders("Content-Type")));
+
 var app = builder.Build();
+if (app.Environment.IsDevelopment())
+    app.UseCors("LocalFrontend");
+app.MapOrderWrites();
 
 app.MapGet("/", () => "Order Index API is running.");
 
